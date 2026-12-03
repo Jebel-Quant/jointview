@@ -107,6 +107,14 @@ mkdocs-extra-packages = ["mkdocstrings[python]"]
 # ubuntu-latest alone — the package builds pure-Python wheels but reads paths and spawns a
 # marimo server, which is exactly what Windows and macOS are here to catch.
 ci-os-matrix = ["ubuntu-latest", "macos-latest", "windows-latest"]
+# CLI default: [] (plus `docutils`, which rhiza-task appends itself because marimo is in
+# the task registry). scipy is BSD-3-Clause, but its wheel's License metadata is the whole
+# bundled LICENSES text, which includes the vendored libgfortran/libquadmath runtime --
+# "GPL-3.0-or-later WITH GCC-exception-3.1" and "LGPL-2.1-or-later". `--fail-on=GPL;LGPL;AGPL
+# --partial-match` matches those substrings and fails the scan. The runtime exception
+# explicitly permits linking non-GPL code, so this is a false positive; exempt scipy by
+# name rather than loosening the fail-on list.
+license-ignore-packages = ["scipy"]
 
 [tool.check_test_layout]
 enforce = false
