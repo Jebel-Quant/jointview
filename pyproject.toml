@@ -56,6 +56,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
 ]
 authors = [{ name = "Thomas Schmelzer", email = "thomas.schmelzer@gmail.com" }]
 name = "jointview"
@@ -71,7 +72,8 @@ dependencies = [
     "jquantstats>=0.10,<=1.0",
     "marimo>=0.13",
     "numpy>=1.26",
-    "polars>=1.0",
+    "polars>=1.0; python_version < '3.15'",
+    "polars>=2.0.0; python_version >= '3.15'",  # polars 1.x Series methods return None on 3.15
 ]
 
 [project.scripts]
