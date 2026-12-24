@@ -380,8 +380,7 @@ requires-dist = [
     { name = "jquantstats", specifier = ">=0.10,<=1.0" },
     { name = "marimo", specifier = ">=0.13" },
     { name = "numpy", specifier = ">=1.26" },
-    { name = "polars", marker = "python_full_version < '3.15'", specifier = ">=1.0" },
-    { name = "polars", marker = "python_full_version >= '3.15'", specifier = ">=2.0.0" },
+    { name = "polars", specifier = ">=2.0.0" },
 ]
 
 [package.metadata.requires-dev]
