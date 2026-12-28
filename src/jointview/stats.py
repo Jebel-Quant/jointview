@@ -100,6 +100,9 @@ STATISTICS: dict[str, str] = {
 def metrics(frame: pl.DataFrame, column: str, *, date_col: str = PERIOD, rf: float = 0.0) -> dict[str, float]:
     """The raw numbers behind the summary table, in natural units (0.07 is 7%).
 
+    ``rf`` is the risk-free rate as a decimal fraction (0.02 is 2%), subtracted from
+    each period's return before the statistics are computed.
+
     A figure that cannot be formed — a Sharpe ratio for a flat series, a growth rate
     for a series that touches zero — comes back as NaN or infinity rather than
     raising, so one odd column never blanks the whole table.
@@ -171,8 +174,46 @@ FORMATS: dict[str, str] = {
 }
 
 
+# The three ratios jQuantStats computes against the risk-free rate. The keys in `metrics`
+# stay plain so programmatic lookups do not depend on the rate, while the formatted
+# summary labels the rate they are quoted against — a Sharpe of 0.5 over zero and over
+# 5% are different claims under the same name.
+_RATE_SENSITIVE = ("Sharpe ratio", "Sortino ratio", "Calmar ratio")
+
+
+def _rate_label(name: str, rf: float) -> str:
+    """One summary row label, naming the risk-free rate the ratios are against.
+
+    >>> _rate_label("Sharpe ratio", 0.0)
+    'Sharpe ratio (rf = 0%)'
+    >>> _rate_label("Sortino ratio", 0.025)
+    'Sortino ratio (rf = 2.5%)'
+    >>> _rate_label("Total return", 0.025)
+    'Total return'
+    """
+    if name not in _RATE_SENSITIVE:
+        return name
+    return f"{name} (rf = {_percent(rf)})"
+
+
+def _percent(rate: float) -> str:
+    """A decimal rate as a percentage, without trailing zeroes.
+
+    >>> _percent(0.0)
+    '0%'
+    >>> _percent(0.025)
+    '2.5%'
+    >>> _percent(0.07)
+    '7%'
+    """
+    return f"{rate:.4%}".removesuffix("%").rstrip("0").rstrip(".") + "%"
+
+
 def summary(frame: pl.DataFrame, column: str, *, date_col: str = PERIOD, rf: float = 0.0) -> pl.DataFrame:
     """The same numbers as :func:`metrics`, formatted for display.
+
+    The ratio rows name the risk-free rate they are quoted against, so a table never
+    hides the assumption behind its Sharpe, Sortino and Calmar figures.
 
     >>> import polars as pl
     >>> frame = pl.DataFrame({"period": [0, 1, 2, 3], "nav": [100.0, 110.0, 105.0, 120.0]})
@@ -181,11 +222,15 @@ def summary(frame: pl.DataFrame, column: str, *, date_col: str = PERIOD, rf: flo
     ['metric', 'value']
     >>> table.row(by_predicate=pl.col("metric") == "Total return")[1]
     '+20.00%'
+    >>> table.row(by_predicate=pl.col("metric") == "Sharpe ratio (rf = 0%)")[0]
+    'Sharpe ratio (rf = 0%)'
+    >>> summary(frame, "nav", rf=0.02).row(by_predicate=pl.col("metric") == "Sharpe ratio (rf = 2%)")[0]
+    'Sharpe ratio (rf = 2%)'
     """
     numbers = metrics(frame, column, date_col=date_col, rf=rf)
     return pl.DataFrame(
         {
-            "metric": list(numbers),
+            "metric": [_rate_label(name, rf) for name in numbers],
             "value": [_format(name, value) for name, value in numbers.items()],
         }
     )

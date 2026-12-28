@@ -38,6 +38,15 @@ def _parser() -> argparse.ArgumentParser:
         help="plot height in pixels (default 700, which suits a laptop window).",
     )
     parser.add_argument(
+        "--rf",
+        type=float,
+        default=0.0,
+        help=(
+            "risk-free rate subtracted from each period's return, as a decimal fraction "
+            "(default 0.0; 0.02 is two percent). Also the opening value of the app's rate control."
+        ),
+    )
+    parser.add_argument(
         "--edit",
         action="store_true",
         help="open the notebook itself instead of running it.",
@@ -90,6 +99,9 @@ def _app_args(args: argparse.Namespace, parser: argparse.ArgumentParser) -> list
         app_args += ["--data", str(file)]
     if args.height:
         app_args += ["--height", str(args.height)]
+    # Zero is the notebook's own default, so only a non-zero rate needs to travel.
+    if args.rf:
+        app_args += ["--rf", str(args.rf)]
     return app_args
 
 

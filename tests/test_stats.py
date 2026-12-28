@@ -16,6 +16,7 @@ import pytest
 
 import jointview.columns
 import jointview.stats
+from jointview.data import demo_frame
 from jointview.stats import MISSING, drawdown, metrics, returns, summary, summary_markdown
 
 
@@ -163,7 +164,64 @@ def test_summary_formats_every_metric(steady):
     assert values["Observations"] == "3"
     assert values["Total return"] == "+21.00%"
     assert values["Max drawdown"] == "0.00%"
-    assert values["Sharpe ratio"] == MISSING
+    assert values["Sharpe ratio (rf = 0%)"] == MISSING
+
+
+def test_summary_labels_name_the_risk_free_rate_the_ratios_are_against(steady):
+    """The ratio rows state the rate they are quoted against, defaulting to zero."""
+    labels = summary(steady, "fund")["metric"].to_list()
+    assert "Sharpe ratio (rf = 0%)" in labels
+    assert "Sortino ratio (rf = 0%)" in labels
+    assert "Calmar ratio (rf = 0%)" in labels
+    assert "Total return" in labels
+
+
+def test_summary_labels_name_a_non_zero_rate(bumpy):
+    """A changed rate is named on the ratio rows, formatted as a clean percentage."""
+    labels = summary(bumpy, "fund", rf=0.025)["metric"].to_list()
+    assert "Sharpe ratio (rf = 2.5%)" in labels
+    assert "Sortino ratio (rf = 2.5%)" in labels
+    assert "Calmar ratio (rf = 2.5%)" in labels
+
+
+def test_metrics_keys_stay_plain_whatever_the_rate(bumpy):
+    """`metrics` is the programmatic surface; only the formatted labels carry the rate."""
+    numbers = metrics(bumpy, "fund", rf=0.02)
+    for label in ("Sharpe ratio", "Sortino ratio", "Calmar ratio"):
+        assert label in numbers
+        assert f"{label} (rf = 2%)" not in numbers
+
+
+def test_a_non_zero_rf_moves_the_ratios_against_the_demo_cash_line():
+    """A cash line earns less than a positive risk-free rate, so its ratios turn negative.
+
+    ``FUNDS["cash"]`` in ``data.py`` starts at 1.0 and drifts barely above it; quoting
+    it against a positive rate must push Sharpe, Sortino and Calmar below their
+    excess-of-zero values.
+    """
+    frame = demo_frame()
+    at_zero = metrics(frame, "cash", date_col="date", rf=0.0)
+    at_positive = metrics(frame, "cash", date_col="date", rf=0.0002)
+    assert at_zero["Sharpe ratio"] > 0
+    assert at_positive["Sharpe ratio"] < 0
+    assert at_positive["Sortino ratio"] < 0
+    assert at_positive["Calmar ratio"] < 0
+    assert at_positive["Sharpe ratio"] < at_zero["Sharpe ratio"]
+    assert at_positive["Sortino ratio"] < at_zero["Sortino ratio"]
+    # Calmar is NaN at zero for this monotone line (no drawdown to divide by), but a
+    # fund with a drawdown shows all three moving together.
+    at_zero = metrics(frame, "balanced", date_col="date", rf=0.0)
+    at_positive = metrics(frame, "balanced", date_col="date", rf=0.0002)
+    for label in ("Sharpe ratio", "Sortino ratio", "Calmar ratio"):
+        assert at_positive[label] < at_zero[label]
+
+
+def test_summary_markdown_carries_the_rate_into_the_rows(bumpy):
+    """The markdown table shows the same rate-bearing labels as the frame."""
+    lines = summary_markdown(bumpy, "fund", title="fund", rf=0.02).splitlines()
+    assert any(line.startswith("| Sharpe ratio (rf = 2%) |") for line in lines)
+    assert any(line.startswith("| Sortino ratio (rf = 2%) |") for line in lines)
+    assert any(line.startswith("| Calmar ratio (rf = 2%) |") for line in lines)
 
 
 def test_summary_markdown_is_a_table_titled_by_the_series(steady):

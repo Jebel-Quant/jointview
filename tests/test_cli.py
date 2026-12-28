@@ -100,6 +100,21 @@ def test_height_is_passed_on(command):
     assert command("--height", "900")[-2:] == ["--height", "900"]
 
 
+def test_rf_is_passed_on(command):
+    """The risk-free rate reaches the notebook behind the separator."""
+    assert command("--rf", "0.02")[-2:] == ["--rf", "0.02"]
+
+
+def test_a_negative_rf_is_passed_on(command):
+    """Negative rates are valid, so a leading minus is not mistaken for a flag."""
+    assert command("--rf", "-0.01")[-2:] == ["--rf", "-0.01"]
+
+
+def test_rf_defaults_to_zero_and_is_not_forwarded(command):
+    """The notebook's own default is zero, so an unset rate adds no arguments."""
+    assert "--rf" not in command()
+
+
 def test_marimo_arguments_go_in_front_of_the_notebook(command):
     """`marimo run [OPTIONS] NAME`: behind the path they would be the notebook's."""
     argv = command("--", "--port", "8080", "--headless")
