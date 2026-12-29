@@ -97,7 +97,9 @@ test = ["pytest>=9.1.1", "pytest-cov>=5.0"]
 # the required-field check, the semver shape, and the tag-agreement one -- because they
 # predate `dynamic = ["version"]` being a thing a rhiza project could do. 0.6.0 skips each
 # with a reason instead. jquantstats, which made this move first, pins the same version.
-pytest-rhiza = "pytest-rhiza==0.6.0"
+#
+# Raised 0.6.0 -> 0.9.0 to pick up the newer checks; 0.6.0 stays the oldest that works here.
+pytest-rhiza = "pytest-rhiza==0.9.0"
 # docs/api.md is generated from the docstrings, and zensical does not ship mkdocstrings.
 mkdocs-extra-packages = ["mkdocstrings[python]"]
 # The CI OS matrix, moved here when `.rhiza/.env` went: it is the only setting that file
