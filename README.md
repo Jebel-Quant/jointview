@@ -54,11 +54,16 @@ levels already share a scale.
 | `jointview` | the generated demo frame |
 | `jointview <file>` | `.parquet`, `.csv`, `.tsv`, `.json`, `.ndjson`, `.arrow`, `.ipc`, `.feather` |
 | `--height` | plot height in pixels (default 700) |
+| `--rf` | risk-free rate subtracted from each period's return, as a decimal (default 0.0, i.e. 0%) |
 | `--edit` | open the notebook itself, from a clone |
 | `-- …` | everything after a bare `--` goes to marimo: `-- --port 8080 --headless` |
 
 The first date column becomes the x-axis; without one the rows are numbered. Every
 numeric column is offered as a series.
+
+`--rf` opens in the number box beside the index switch and can be changed there without
+restarting. The ratio rows in every summary table name the rate they are quoted against,
+for example `Sharpe ratio (rf = 2%)`.
 
 ## The pieces on their own
 

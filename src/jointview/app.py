@@ -1,8 +1,8 @@
 """The marimo notebook itself: two pickers, one chart, a summary table either side.
 
 Run it with the ``jointview`` command rather than opening this file — see
-:mod:`jointview.cli`, which starts marimo on this notebook and passes it ``--data``
-and ``--height``.
+:mod:`jointview.cli`, which starts marimo on this notebook and passes it ``--data``,
+``--height`` and ``--rf``.
 """
 
 # The cell signatures below are marimo's, not ours: it names every cell ``_``, derives
@@ -74,7 +74,7 @@ def _(mo) -> None:
 
 @app.cell
 def _(mo):
-    """Load the frame, and settle the two things the command line gets a say in."""
+    """Load the frame, and settle the three things the command line gets a say in."""
     from jointview.columns import (
         WINDOW_ALL,
         WINDOWS,
@@ -95,6 +95,10 @@ def _(mo):
     # fills a laptop window once the notebook margins are gone; a tall monitor wants
     # more, and only the person looking at it knows which they have.
     plot_height = int(mo.cli_args().get("height") or 700)
+    # The risk-free rate subtracted from each period's return before the statistics are
+    # computed, as a decimal fraction (0.02 is 2%) so it matches --rf and stats. The
+    # control below opens on it and the tables name the rate they actually use.
+    rf_default = float(mo.cli_args().get("rf") or 0.0)
     return (
         WINDOWS,
         WINDOW_ALL,
@@ -106,6 +110,7 @@ def _(mo):
         line_chart,
         names,
         plot_height,
+        rf_default,
         summary_markdown,
         windowed,
     )
@@ -139,11 +144,24 @@ def _(default_pair, frame, mo, names):
 
 
 @app.cell
-def _(WINDOWS, WINDOW_ALL, date_column, frame, mo):
-    """The two controls over the plot: how much of the sample to draw, and whether to index."""
+def _(WINDOWS, WINDOW_ALL, date_column, frame, mo, rf_default):
+    """The controls over the plot: the sample window, the risk-free rate, and indexing."""
     # Two NAVs on one axis only mean something on a shared scale; off, the raw levels
     # are there for a pair that already shares one.
     rebase = mo.ui.switch(value=True, label="index both to 100")
+
+    # A decimal fraction rather than a percentage, matching --rf and stats.rf. Bounds
+    # are a full -100% to +100% per period, so negative rates fit and no realistic
+    # rate is refused; the step is ten basis points (0.001), fine enough to nudge a
+    # rate and coarse enough to type over. Opens on the command line's value, zero
+    # unless --rf was given.
+    rf = mo.ui.number(
+        start=-1.0,
+        stop=1.0,
+        step=0.001,
+        value=rf_default,
+        label="risk-free rate (decimal, 0.02 = 2%)",
+    )
 
     # A radio rather than a date-range picker, and one row rather than two boxes: the
     # questions actually asked of a NAV curve are "this year" and "the last three years",
@@ -156,7 +174,7 @@ def _(WINDOWS, WINDOW_ALL, date_column, frame, mo):
     # their absence.
     windows = list(WINDOWS) if date_column(frame) else [WINDOW_ALL]
     window = mo.ui.radio(options=windows, value=WINDOW_ALL, inline=True)
-    return rebase, window
+    return rebase, rf, window
 
 
 @app.cell
@@ -178,15 +196,16 @@ def _(a_pick, aligned, b_pick, frame, line_chart, plot_height, rebase, window, w
 def _(WINDOW_ALL, drawn_points, mo, summary_markdown):
     """The furniture the page is assembled from: the panel pieces, and the caption."""
 
-    def summary_table(pair, side, title):
+    def summary_table(pair, side, title, rf=0.0):
         """A metric table for one side of ``pair``, or a note when the sample is too short.
 
         The whole aligned frame goes in rather than the column alone: jQuantStats reads
         the annualisation factor off the spacing of the period column, so the dates have
-        to travel with the levels.
+        to travel with the levels. ``rf`` travels on too: the ratio rows name the rate
+        they are quoted against.
         """
         try:
-            return mo.md(summary_markdown(pair, side, title=title))
+            return mo.md(summary_markdown(pair, side, title=title, rf=rf))
         except (ValueError, KeyError):
             return mo.md(f"**{title}** — too few overlapping observations to summarise.")
 
@@ -235,16 +254,18 @@ def _(WINDOW_ALL, drawn_points, mo, summary_markdown):
 
 
 @app.cell
-def _(a_column, b_column, caption, chart, frame, mo, pair, rebase, window):
+def _(a_column, b_column, caption, chart, frame, mo, pair, rebase, rf, window):
     """The middle column: the controls, the chart, and a line saying what it is of."""
-    # The two controls share one row above the plot: both are about the picture rather
-    # than about either series, and neither is wide enough to spend a line of the page on.
-    # Pushed to the two ends of that row, which is the chart's own width — the windows
-    # under the y-axis on the left, the switch over the end of the lines on the right —
-    # so the row reads as the plot's own frame rather than as a caption above it. Nothing
-    # sits outside those limits: the hstack is the chart's container, so "space-between"
-    # can only reach the edges the picture already occupies.
-    controls = mo.hstack([window, rebase], justify="space-between", align="center", gap=1.5)
+    # The controls share one row above the plot: the windows under the y-axis on the
+    # left, and the risk-free rate beside the index switch over the end of the lines on
+    # the right. All are about how the picture and its tables are read rather than about
+    # either series, and none is wide enough to spend a line of the page on. Pushed to
+    # the two ends of that row, which is the chart's own width, so the row reads as the
+    # plot's own frame rather than as a caption above it. Nothing sits outside those
+    # limits: the hstack is the chart's container, so "space-between" can only reach the
+    # edges the picture already occupies.
+    right = mo.hstack([rf, rebase], justify="end", align="center", gap=1.0)
+    controls = mo.hstack([window, right], justify="space-between", align="center", gap=1.5)
     # No align= here: centring would shrink the stack to its content and hand the chart
     # back the gutter that "container" is there to fill.
     figure = mo.vstack(
@@ -255,13 +276,13 @@ def _(a_column, b_column, caption, chart, frame, mo, pair, rebase, window):
 
 
 @app.cell
-def _(a_column, a_pick, b_column, b_pick, figure, mo, pair, panel, summary_table) -> None:
+def _(a_column, a_pick, b_column, b_pick, figure, mo, pair, panel, rf, summary_table) -> None:
     """Lay out the page: a picker and its table either side of the figure."""
     mo.hstack(
         [
-            panel("left", a_pick, summary_table(pair, "a", a_column)),
+            panel("left", a_pick, summary_table(pair, "a", a_column, rf=rf.value)),
             figure,
-            panel("right", b_pick, summary_table(pair, "b", b_column)),
+            panel("right", b_pick, summary_table(pair, "b", b_column, rf=rf.value)),
         ],
         # The side panels hold a dropdown and a two-column table; anything wider than
         # that is width taken off the picture.

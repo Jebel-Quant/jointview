@@ -10,6 +10,7 @@ against. What it cannot check is how any of it looks.
 import runpy
 
 import altair as alt
+import marimo
 import polars as pl
 import pytest
 
@@ -100,6 +101,40 @@ def test_the_plot_height_defaults_without_cli_args(notebook):
     """Run outside marimo there are no cli_args, which is the same as passing none."""
     _, defs = notebook
     assert defs["plot_height"] == 700
+
+
+def test_the_risk_free_rate_defaults_without_cli_args(notebook):
+    """The widget opens on the CLI rate, which is zero when no --rf was given."""
+    _, defs = notebook
+    control = defs["rf"]
+    assert control.value == 0.0
+    assert (control.start, control.stop, control.step) == (-1.0, 1.0, 0.001)
+    assert "risk-free rate" in control._args.label
+
+
+def test_cli_rf_opens_the_control_and_reaches_the_table_labels(monkeypatch):
+    """`--rf` reaches the notebook through mo.cli_args and names the rate in the tables."""
+    monkeypatch.setattr(marimo, "cli_args", lambda: {"rf": "0.0002"})
+    _, defs = app.run()
+    control = defs["rf"]
+    assert control.value == 0.0002
+    text = defs["summary_table"](defs["pair"], "a", "tech_fund", rf=control.value).text
+    assert "Sharpe ratio (rf = 0.02%)" in text
+
+
+def test_a_panel_names_the_rate_it_was_given(notebook):
+    """The summary table passes its rate to the ratio labels."""
+    _, defs = notebook
+    text = defs["summary_table"](defs["pair"], "a", "tech_fund", rf=0.02).text
+    assert "Sharpe ratio (rf = 2%)" in text
+    assert "Sortino ratio (rf = 2%)" in text
+    assert "Calmar ratio (rf = 2%)" in text
+
+
+def test_a_panel_defaults_to_a_zero_rate(notebook):
+    """Called without a rate, the panel labels the ratios as excess-of-zero."""
+    _, defs = notebook
+    assert "Sharpe ratio (rf = 0%)" in defs["summary_table"](defs["pair"], "a", "tech_fund").text
 
 
 def test_a_panel_says_so_when_there_is_too_little_to_summarise(notebook):
