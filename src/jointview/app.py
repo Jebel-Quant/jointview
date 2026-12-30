@@ -12,14 +12,11 @@ Run it with the ``jointview`` command rather than opening this file — see
 # anyway. Told to ruff here rather than in a config file, so the reason sits next to
 # the code it excuses. (ty asks for none of this; it does not require annotations.)
 #
-# N803 is there for the same reason. A cell's parameters *are* the names it reads, so a
-# cell reading a module-level constant — `WINDOWS`, `WINDOW_ALL` — takes an upper-case
-# argument. That is marimo spelling a constant's own name back, not an argument named
-# against the convention here, and lower-casing it would mean aliasing the constant to
-# hide the shape of the generated code.
-# ruff: noqa: ANN001, ANN202, N803
+# Every import is in `app.setup`, marimo's cell for what the others share. Its names are the
+# module's own, so a cell reads them without taking them as parameters.
+# ruff: noqa: ANN001, ANN202
 #
-# The `return` closing each cell is marimo's too, and it is why four of them below carry
+# The `return` closing each cell is marimo's too, and it is why three of them below carry
 # a `# pragma: no cover`. Running the notebook never calls these functions: marimo keeps
 # each cell as its body alone — the stored source parses to Import, Expr, Assign or
 # FunctionDef, never Return — and executes that as two code objects, the body exec'd and
@@ -30,7 +27,7 @@ Run it with the ``jointview`` command rather than opening this file — see
 # tested; they are shadowed. Where a cell ends in a statement rather than an expression,
 # marimo emits its synthetic end-of-cell expression onto the next line down, and for a
 # one-line last statement that line is the `return`. Coverage sees bytecode there and
-# marks it hit. Nothing to fix — but the four pragmas are the honest cells, not the
+# marks it hit. Nothing to fix — but the three pragmas are the honest cells, not the
 # neglected ones, and removing them would report a reach that `tests/test_app.py` does
 # not have.
 
@@ -40,16 +37,25 @@ __generated_with = "0.23.15"
 app = marimo.App(width="full")
 
 
-@app.cell
-def _():
-    """Import marimo — the one cell every other cell here depends on."""
+with app.setup:
     import marimo as mo
 
-    return (mo,)  # pragma: no cover
+    from jointview.columns import (
+        WINDOW_ALL,
+        WINDOWS,
+        aligned,
+        date_column,
+        default_pair,
+        series_columns,
+        windowed,
+    )
+    from jointview.data import load_frame
+    from jointview.plot import drawn_points, line_chart
+    from jointview.stats import summary_markdown
 
 
 @app.cell
-def _(mo) -> None:
+def _() -> None:
     """Give the plot back the margins marimo reserves for prose."""
     # marimo pads a notebook for prose — 96px of side margin and 48px under the last
     # cell, twice over. This is a single-screen instrument, so those margins go back to
@@ -73,51 +79,28 @@ def _(mo) -> None:
 
 
 @app.cell
-def _(mo):
+def _():
     """Load the frame, and settle the three things the command line gets a say in."""
-    from jointview.columns import (
-        WINDOW_ALL,
-        WINDOWS,
-        aligned,
-        date_column,
-        default_pair,
-        series_columns,
-        windowed,
-    )
-    from jointview.data import load_frame
-    from jointview.plot import drawn_points, line_chart
-    from jointview.stats import summary_markdown
-
     # jointview navs.parquet --height 900
-    frame = load_frame(mo.cli_args().get("data"))
+    #
+    # marimo turns a value that looks like a number into one, a file called `2024` included,
+    # so each is read back as text first.
+    _path = mo.cli_args().get("data")
+    frame = load_frame(None if _path is None else str(_path))
     names = series_columns(frame)
     # Nothing on the page has a height for the plot to follow, so it is a number. 700
     # fills a laptop window once the notebook margins are gone; a tall monitor wants
     # more, and only the person looking at it knows which they have.
-    plot_height = int(mo.cli_args().get("height") or 700)
+    plot_height = int(float(str(mo.cli_args().get("height") or 700)))
     # The risk-free rate subtracted from each period's return before the statistics are
     # computed, as a decimal fraction (0.02 is 2%) so it matches --rf and stats. The
     # control below opens on it and the tables name the rate they actually use.
-    rf_default = float(mo.cli_args().get("rf") or 0.0)
-    return (
-        WINDOWS,
-        WINDOW_ALL,
-        aligned,
-        date_column,
-        default_pair,
-        drawn_points,
-        frame,
-        line_chart,
-        names,
-        plot_height,
-        rf_default,
-        summary_markdown,
-        windowed,
-    )
+    rf_default = float(str(mo.cli_args().get("rf") or 0.0))
+    return frame, names, plot_height, rf_default
 
 
 @app.cell
-def _(default_pair, frame, mo, names):
+def _(frame, names):
     """Build the two series pickers, opened on a pair worth looking at."""
     a_start, b_start = default_pair(frame)
 
@@ -144,7 +127,7 @@ def _(default_pair, frame, mo, names):
 
 
 @app.cell
-def _(WINDOWS, WINDOW_ALL, date_column, frame, mo, rf_default):
+def _(frame, rf_default):
     """The controls over the plot: the sample window, the risk-free rate, and indexing."""
     # Two NAVs on one axis only mean something on a shared scale; off, the raw levels
     # are there for a pair that already shares one.
@@ -178,7 +161,7 @@ def _(WINDOWS, WINDOW_ALL, date_column, frame, mo, rf_default):
 
 
 @app.cell
-def _(a_pick, aligned, b_pick, frame, line_chart, plot_height, rebase, window, windowed):
+def _(a_pick, b_pick, frame, plot_height, rebase, window):
     """Read the controls, and derive everything the layout below draws."""
     a_column = a_pick.value
     b_column = b_pick.value
@@ -193,7 +176,7 @@ def _(a_pick, aligned, b_pick, frame, line_chart, plot_height, rebase, window, w
 
 
 @app.cell
-def _(WINDOW_ALL, drawn_points, mo, summary_markdown):
+def _():
     """The furniture the page is assembled from: the panel pieces, and the caption."""
 
     def summary_table(pair, side, title, rf=0.0):
@@ -254,7 +237,7 @@ def _(WINDOW_ALL, drawn_points, mo, summary_markdown):
 
 
 @app.cell
-def _(a_column, b_column, caption, chart, frame, mo, pair, rebase, rf, window):
+def _(a_column, b_column, caption, chart, frame, pair, rebase, rf, window):
     """The middle column: the controls, the chart, and a line saying what it is of."""
     # The controls share one row above the plot: the windows under the y-axis on the
     # left, and the risk-free rate beside the index switch over the end of the lines on
@@ -276,7 +259,7 @@ def _(a_column, b_column, caption, chart, frame, mo, pair, rebase, rf, window):
 
 
 @app.cell
-def _(a_column, a_pick, b_column, b_pick, figure, mo, pair, panel, rf, summary_table) -> None:
+def _(a_column, a_pick, b_column, b_pick, figure, pair, panel, rf, summary_table) -> None:
     """Lay out the page: a picker and its table either side of the figure."""
     mo.hstack(
         [
