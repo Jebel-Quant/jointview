@@ -7,6 +7,7 @@ compiles, the tables format — without a browser, a server, or a screenshot to 
 against. What it cannot check is how any of it looks.
 """
 
+import ast
 import runpy
 
 import altair as alt
@@ -28,10 +29,19 @@ def notebook():
 
 
 def test_the_notebook_runs_every_cell(notebook):
-    """Nine cells, each producing its output; a failure anywhere raises out of run()."""
+    """Eight cells, each producing its output; a failure anywhere raises out of run()."""
     outputs, defs = notebook
-    assert len(outputs) == 9
+    assert len(outputs) == 8
     assert defs["frame"].height > 0
+
+
+def test_no_cell_imports_anything():
+    """Imports belong in the setup cell, where they are the module's own."""
+    notebook = ast.parse(cli.APP.read_text(encoding="utf-8"))
+    cells = [node for node in notebook.body if isinstance(node, ast.FunctionDef)]
+    assert cells
+    inside = [node for cell in cells for node in ast.walk(cell)]
+    assert [node.lineno for node in inside if isinstance(node, ast.Import | ast.ImportFrom)] == []
 
 
 def test_it_opens_on_two_different_series(notebook):
@@ -120,6 +130,13 @@ def test_cli_rf_opens_the_control_and_reaches_the_table_labels(monkeypatch):
     assert control.value == 0.0002
     text = defs["summary_table"](defs["pair"], "a", "tech_fund", rf=control.value).text
     assert "Sharpe ratio (rf = 0.02%)" in text
+
+
+def test_a_file_named_like_a_number_is_still_a_file(monkeypatch):
+    """Marimo hands over ``2024`` as a number, and the loader takes a path."""
+    monkeypatch.setattr(marimo, "cli_args", lambda: {"data": 2024})
+    with pytest.raises(Exception, match="2024"):
+        app.run()
 
 
 def test_a_panel_names_the_rate_it_was_given(notebook):
