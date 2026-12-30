@@ -15,7 +15,6 @@ what a bare series had to assume in every case.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
 
 import polars as pl
 from jquantstats.data import Data
@@ -27,13 +26,10 @@ from jquantstats.data import Data
 # to the same frame, and neither should have to import the other to name a column.
 from jointview.columns import PERIOD
 
-if TYPE_CHECKING:  # pragma: no cover
-    from jquantstats._stats import Stats
-
 MISSING = "—"
 
 
-def _stats(frame: pl.DataFrame, column: str, *, date_col: str = PERIOD, rf: float = 0.0) -> Stats:
+def _data(frame: pl.DataFrame, column: str, *, date_col: str = PERIOD, rf: float = 0.0) -> Data:
     """The jQuantStats view of one column of ``frame``.
 
     Raises:
@@ -45,7 +41,7 @@ def _stats(frame: pl.DataFrame, column: str, *, date_col: str = PERIOD, rf: floa
     # Gaps are dropped here rather than left to jQuantStats' own `null_strategy`, which
     # empties the frame outright when the price column carries a null.
     levels = frame.select(pl.col(date_col), pl.col(column).cast(pl.Float64)).drop_nulls()
-    return Data.from_prices(levels, date_col=date_col, rf=rf).stats
+    return Data.from_prices(levels, date_col=date_col, rf=rf)
 
 
 def returns(frame: pl.DataFrame, column: str, *, date_col: str = PERIOD) -> pl.Series:
@@ -56,8 +52,8 @@ def returns(frame: pl.DataFrame, column: str, *, date_col: str = PERIOD) -> pl.S
     >>> [round(value, 4) for value in returns(frame, "nav")]
     [0.1, -0.1]
     """
-    stats = _stats(frame, column, date_col=date_col)
-    return stats.returns[column]
+    data = _data(frame, column, date_col=date_col)
+    return data.stats.returns[column]
 
 
 def drawdown(frame: pl.DataFrame, column: str, *, date_col: str = PERIOD) -> pl.Series:
@@ -72,8 +68,8 @@ def drawdown(frame: pl.DataFrame, column: str, *, date_col: str = PERIOD) -> pl.
     >>> round(drawdown(frame, "nav").min(), 4)
     -0.5
     """
-    stats = _stats(frame, column, date_col=date_col)
-    return -stats.drawdown()[column]
+    data = _data(frame, column, date_col=date_col)
+    return -data.stats.drawdown()[column]
 
 
 # Every entry is one call on the jQuantStats `Stats` object, in the order the panel
@@ -118,7 +114,7 @@ def metrics(frame: pl.DataFrame, column: str, *, date_col: str = PERIOD, rf: flo
     >>> round(numbers["Total return"], 4)
     0.2
     """
-    stats = _stats(frame, column, date_col=date_col, rf=rf)
+    data = _data(frame, column, date_col=date_col, rf=rf)
     levels = frame.get_column(column).drop_nulls().cast(pl.Float64)
 
     numbers: dict[str, float] = {
@@ -127,11 +123,11 @@ def metrics(frame: pl.DataFrame, column: str, *, date_col: str = PERIOD, rf: flo
         "End": float(levels[-1]),
     }
     for label, name in STATISTICS.items():
-        numbers[label] = _number(stats, name, column)
+        numbers[label] = _number(data, name, column)
     return numbers
 
 
-def _number(stats: Stats, name: str, column: str) -> float:
+def _number(data: Data, name: str, column: str) -> float:
     """One statistic as a float, with "could not be formed" spelled as NaN.
 
     Two things arrive here that are not numbers, and both mean the same thing. A
@@ -145,7 +141,7 @@ def _number(stats: Stats, name: str, column: str) -> float:
     an error condition.
     """
     try:
-        value = getattr(stats, name)()[column]
+        value = getattr(data.stats, name)()[column]
     except ZeroDivisionError:
         return math.nan
     return math.nan if value is None else float(value)
